@@ -24,7 +24,13 @@
 #' **The test assumes that every variable is I(1).** If, say, the
 #' dependent variable is stationary, the residuals are stationary too and the
 #' test rejects, but that is not cointegration. Check the orders of
-#' integration first with [integration_order()].
+#' integration first with [integration_order()]. The null distribution also
+#' assumes that the \eqn{n - 1} regressors are not cointegrated among
+#' themselves (full rank of their stochastic trends). Both are maintained
+#' assumptions, and the integration-order decisions are themselves tests,
+#' with their own errors: a rejection identifies a stationary combination
+#' under those assumptions, not necessarily an economically meaningful
+#' relation.
 #'
 #' The tables were simulated for a fixed lag order on the maximal sample,
 #' with independent driftless random walks. They are used as an
@@ -123,13 +129,9 @@ eg_core <- function(formula, data, trend, lags, max_lags, criterion, final_sampl
   }
   z <- as.numeric(zoo::coredata(fit$residuals))
   y <- as.numeric(zoo::coredata(fit$y))
-  # an (almost) exact Step 1 fit leaves residuals that are rounding noise; a
-  # unit-root test on them is meaningless (and not invariant to rescaling)
-  if (sqrt(mean(z^2)) <= 1e-9 * max(abs(y), .Machine$double.xmin)) {
-    stop("The cointegrating regression fits exactly (residuals are zero up to ",
-         "rounding): ", fit$yname, " is an exact linear function of the regressors, ",
-         "so there is no equilibrium error to test.", call. = FALSE)
-  }
+  # an exact Step 1 fit leaves residuals that are rounding noise; a unit-root
+  # test on them is meaningless (and not invariant to rescaling)
+  check_exact_fit(z, coint_design(fit), y, fit$yname)
   a <- unitroottools::adf(z, trend = "n", lags = lags, max_lags = max_lags,
                           criterion = criterion, final_sample = final_sample,
                           level = if (alpha %in% c(0.01, 0.05, 0.10)) alpha else 0.05)
@@ -137,13 +139,10 @@ eg_core <- function(formula, data, trend, lags, max_lags, criterion, final_sampl
   T_eq <- a$nobs + k + 1L
   rs <- eg_rs[[as.character(nvars)]][[trend]]
   cv <- rs_critical_values(rs, T_eq, k)
-  p <- rs_p_value(rs, a$statistic, T_eq, k)
-  # decision: p < alpha; when p is only known to be below the smallest
-  # simulated probability and alpha is not above it, the tables cannot decide
-  bound <- min(rs$probs)
-  reject <- if (p <= bound + 1e-12 && alpha <= bound) NA else p < alpha
+  inf <- rs_inference(rs, a$statistic, T_eq, k, alpha)
+  p <- inf$p
   # adf()'s own design warnings refer to the same (T, k) grid: unique() keeps one
-  warn <- unique(c(a$warnings, rs_design_warnings(rs, T_eq, k), p_value_note(p)))
+  warn <- unique(c(a$warnings, rs_design_warnings(rs, T_eq, k), p_value_note(inf$censored)))
   sel <- a$lag_selection
   lag_txt <- if (is.null(sel)) paste0(k, " (given)") else
     paste0(k, " (", sel$method, ", max ", sel$kmax, ")")
@@ -161,7 +160,7 @@ eg_core <- function(formula, data, trend, lags, max_lags, criterion, final_sampl
     alternative = "cointegration (residuals stationary)",
     statistic = unname(a$statistic), distribution = "Engle-Granger tau",
     critical_values = cv, p.value = p, alpha = alpha,
-    reject_null = reject, p_bounded = p <= bound + 1e-12 || p >= 1 - bound - 1e-12,
+    reject_null = inf$reject, p_censored = inf$censored,
     nobs = a$nobs, lags = k, nvars = nvars,
     trend = trend, details = details, warnings = warn,
     regression = fit, adf = a, coefficients = NULL),

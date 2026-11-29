@@ -1,3 +1,31 @@
+# cointegrationtools 0.3.1
+
+Fixes from the second audit (29 November 2026); each has a regression test.
+
+* `coint_ecm()` printout: the signed speed of adjustment and its direction
+  (towards equilibrium, overshooting, or away from it for b > 0) instead of
+  "|b|% of a disequilibrium is corrected"; the sign alone is not presented as
+  evidence of stable dynamics.
+* `gh_test()`: an error when `trim` leaves fewer than two break dates; a
+  warning when `trim` is not 0.15, the trim of the published tables; break
+  dates where the regression is rank-deficient or fits exactly are left out
+  and reported (`$dropped`); the lag arguments get the checks of
+  `unitroottools::adf()` for every criterion.
+* `ecm_test(max_p = 0)` now equals `p = 0`.
+* `eg_test()`, `ecm_test()`, `po_test()`: p-values beyond the tables are
+  recorded as censored below or above (`p_censored`), with no decision when
+  that leaves it undetermined; a statistic equal to a tabulated quantile gets
+  exactly its probability.
+* Exact-fit check scaled by the conditioning of the regression, so small but
+  real equilibrium errors are tested.
+* `coint_reg()`: a regressor may be called `trend` unless the model has one.
+* `simulate_coint()`: break settings checked before drawing.
+* `coint_wald_test()`: exactly one `=` per restriction, at least one
+  restriction, finite coefficients.
+* Documentation: assumptions of `eg_test()` (rank, pretest uncertainty),
+  `coint_weak_exogeneity_test()`, the speed of adjustment and the
+  Gregory-Hansen trim; vignette wording.
+
 # cointegrationtools 0.3.0
 
 * `gh_test()`: the Gregory-Hansen tests (ADF\*, Z_t\*, Z_alpha\*) for

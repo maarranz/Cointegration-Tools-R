@@ -7,9 +7,12 @@
 #' estimates by OLS
 #' \deqn{\Delta y_t = \delta_0 + b\,\hat z_{t-1} + \sum_{i=1}^{p} \delta_i
 #'   \Delta y_{t-i} + \sum_{j=0}^{q} \gamma_j' \Delta x_{t-j} + u_t .}
-#' \eqn{b} is the speed of adjustment: the share of last period's
-#' disequilibrium that is corrected this period (negative under
-#' cointegration).
+#' \eqn{b} is the speed of adjustment. With everything else fixed, a
+#' negative \eqn{b} moves \eqn{y} towards equilibrium (for \eqn{-1 \le b < 0}
+#' a share \eqn{-b} of last period's gap closes; for \eqn{b < -1} it
+#' overshoots), and a positive \eqn{b} moves it away. The sign alone does not
+#' establish stable dynamics, which depend on the whole system; the printout
+#' reports the signed estimate and this direction only.
 #'
 #' The result is an `adltools` model (class `c("coint_ecm", "adl")`) for
 #' \eqn{\Delta y_t} with \eqn{\hat z_{t-1}} as a regressor without lags
@@ -77,6 +80,17 @@ ecm_data <- function(fit) {
   list(z = zoo::zoo(m[-1, , drop = FALSE], fit$index[-1]), names = nm)
 }
 
+#' Direction of the equilibrium correction implied by b, with everything else
+#' fixed (N03 of the second audit)
+#' @noRd
+adjustment_text <- function(b) {
+  if (b > 0) "away from equilibrium"
+  else if (b == 0) "no adjustment"
+  else if (b >= -1) "towards equilibrium"
+  else if (b > -2) "overshoots"
+  else "overshoots by more than the gap"
+}
+
 #' @export
 print.coint_ecm <- function(x, ...) {
   lr <- x$coint
@@ -86,12 +100,19 @@ print.coint_ecm <- function(x, ...) {
       method_labels[[lr$method]], " (", trend_labels[[lr$trend]], "); ec = its residual\n",
       sep = "")
   a <- x$adjustment
-  cat("Adjustment: b = ", format(signif(a[["estimate"]], 4)), " (s.e. ",
-      format(signif(a[["std.error"]], 3)), ", t = ", format(round(a[["statistic"]], 2)),
-      "): about ", format(round(100 * abs(a[["estimate"]]), 1)),
-      "% of a disequilibrium is corrected each period\n", sep = "")
-  cat("The t ratio of b is standard only if there is cointegration; it is not a",
-      "cointegration test.\n\n")
+  b <- a[["estimate"]]
+  cat("Adjustment: b = ", format(signif(b, 4)), " (s.e. ", format(signif(a[["std.error"]], 3)),
+      ", t = ", format(round(a[["statistic"]], 2)), ")\n", sep = "")
+  dir <- adjustment_text(b)
+  cat("Direction:  ", switch(dir,
+    `towards equilibrium` = paste0("towards equilibrium: with everything else fixed, a share ",
+                                   format(signif(-b, 3)), " of a gap closes in one period"),
+    `overshoots` = "towards equilibrium, but overshooting it (-2 < b < -1)",
+    `overshoots by more than the gap` = "overshooting by more than the gap itself (b <= -2)",
+    `away from equilibrium` = "away from equilibrium (b > 0): a gap widens",
+    `no adjustment` = "no adjustment (b = 0)"), "\n", sep = "")
+  cat("The sign of b alone does not establish stable dynamics. Its t ratio is standard\n",
+      "only if there is cointegration; it is not a cointegration test.\n\n", sep = "")
   NextMethod()
 }
 
@@ -102,10 +123,14 @@ print.coint_ecm <- function(x, ...) {
 #' \deqn{\Delta x_t = c + \kappa\,\hat z_{t-1} + \sum_{j=1}^{L} (\phi_j
 #'   \Delta x_{t-j} + \psi_j \Delta y_{t-j}) + e_t}
 #' (with the lagged differences of the other regressors as well).
-#' \eqn{H_0: \kappa = 0}: \eqn{x} does not error-correct, so it is weakly
-#' exogenous for the cointegrating vector and single-equation analysis of
-#' \eqn{y} loses nothing. Under cointegration \eqn{\hat z_{t-1}} is I(0) and
-#' the z test is standard (asymptotically normal).
+#' \eqn{H_0: \kappa = 0}: \eqn{x} does not error-correct. Under the
+#' maintained cointegration and the other conditions of Johansen (1992) and
+#' Urbain (1992), that is what weak exogeneity of \eqn{x} for the
+#' cointegrating vector requires, and it supports single-equation analysis of
+#' \eqn{y}. Not rejecting is evidence, of limited power, not proof; the test
+#' says nothing about whether the cointegrating relation exists. Under
+#' cointegration \eqn{\hat z_{t-1}} is I(0) and the z test is standard
+#' (asymptotically normal).
 #'
 #' @param fit A `"coint_reg"` or `"coint_ecm"` object.
 #' @param x The regressor to test (default: the only one).
@@ -139,6 +164,10 @@ coint_weak_exogeneity_test <- function(fit, x = NULL, lags = 1, alpha = 0.05) {
     cols[[paste0(v, "_lag", j)]] <- lagv(m[, v], j)
   }
   df <- stats::na.omit(as.data.frame(cols))
+  if (nrow(df) - (ncol(df) - 1) - 1 < 10) {
+    stop("Too few observations (", nrow(df), ") for the marginal regression with lags = ",
+         lags, ".", call. = FALSE)
+  }
   marg <- stats::lm(dx ~ ., data = df)
   b <- stats::coef(marg)[["ec"]]
   se <- sqrt(stats::vcov(marg)["ec", "ec"])

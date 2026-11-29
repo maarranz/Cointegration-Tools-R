@@ -106,7 +106,9 @@ coint_reg <- function(formula, data, method = c("OLS", "FM", "D", "IM"),
   y <- eval_term(spec$lhs, df, spec$env)
   X <- do.call(cbind, lapply(spec$rhs, eval_term, df = df, env = spec$env))
   colnames(X) <- spec$rhs_labels
-  clash <- intersect(spec$rhs_labels, c("(Intercept)", "trend"))
+  # only the deterministic terms actually in the model (M04 of the second audit)
+  clash <- intersect(spec$rhs_labels, switch(trend, n = character(), c = "(Intercept)",
+                                             ct = c("(Intercept)", "trend")))
   if (length(clash)) {
     stop("A regressor is called ", paste0("'", clash, "'", collapse = ", "),
          ", the name of a deterministic term; rename it.", call. = FALSE)

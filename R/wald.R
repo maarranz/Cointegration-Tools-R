@@ -47,6 +47,9 @@ coint_wald_test <- function(fit, hypothesis, r = NULL, alpha = 0.05) {
   }
   b <- fit$coefficients
   V <- fit$vcov
+  if (length(hypothesis) == 0 || (is.matrix(hypothesis) && nrow(hypothesis) == 0)) {
+    stop("Give at least one restriction.", call. = FALSE)
+  }
   if (is.character(hypothesis)) {
     rr <- restrictions_from_text(hypothesis, names(b))
     R <- rr$R
@@ -110,8 +113,9 @@ coint_wald_test <- function(fit, hypothesis, r = NULL, alpha = 0.05) {
 restrictions_from_text <- function(text, names) {
   k <- length(names)
   rows <- lapply(text, function(h) {
+    n_eq <- lengths(regmatches(h, gregexpr("=", h, fixed = TRUE)))
     parts <- strsplit(h, "=", fixed = TRUE)[[1]]
-    if (length(parts) != 2 || !nzchar(trimws(parts[1])) || !nzchar(trimws(parts[2]))) {
+    if (n_eq != 1 || length(parts) != 2 || !nzchar(trimws(parts[1])) || !nzchar(trimws(parts[2]))) {
       stop("Each restriction needs exactly one '=': \"", h, "\".", call. = FALSE)
     }
     side <- function(txt) {
@@ -122,6 +126,9 @@ restrictions_from_text <- function(text, names) {
     l <- side(parts[1])
     r <- side(parts[2])
     Rrow <- l$coef - r$coef
+    if (any(!is.finite(c(Rrow, r$const - l$const)))) {
+      stop("The restriction \"", h, "\" has coefficients that are not finite.", call. = FALSE)
+    }
     if (all(Rrow == 0)) stop("The restriction \"", h, "\" involves no coefficient.", call. = FALSE)
     c(Rrow, r$const - l$const)
   })

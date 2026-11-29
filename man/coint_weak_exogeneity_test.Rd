@@ -25,10 +25,14 @@ marginal regression (Urbain, 1992)
 \deqn{\Delta x_t = c + \kappa\,\hat z_{t-1} + \sum_{j=1}^{L} (\phi_j
   \Delta x_{t-j} + \psi_j \Delta y_{t-j}) + e_t}
 (with the lagged differences of the other regressors as well).
-\eqn{H_0: \kappa = 0}: \eqn{x} does not error-correct, so it is weakly
-exogenous for the cointegrating vector and single-equation analysis of
-\eqn{y} loses nothing. Under cointegration \eqn{\hat z_{t-1}} is I(0) and
-the z test is standard (asymptotically normal).
+\eqn{H_0: \kappa = 0}: \eqn{x} does not error-correct. Under the
+maintained cointegration and the other conditions of Johansen (1992) and
+Urbain (1992), that is what weak exogeneity of \eqn{x} for the
+cointegrating vector requires, and it supports single-equation analysis of
+\eqn{y}. Not rejecting is evidence, of limited power, not proof; the test
+says nothing about whether the cointegrating relation exists. Under
+cointegration \eqn{\hat z_{t-1}} is I(0) and the z test is standard
+(asymptotically normal).
 }
 \examples{
 lr <- coint_reg(gs10 ~ tb3ms, term_structure, method = "FM")

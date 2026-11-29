@@ -65,7 +65,10 @@ gh_model_labels <- c(`C` = "level shift", `C/T` = "level shift with trend",
 #' @param statistic The statistic reported as the test: `"ADF"` (default),
 #'   `"Zt"` or `"Za"`. All three are always computed.
 #' @param trim Fraction of the sample excluded at each end from the break
-#'   dates searched (default 0.15, as Gregory and Hansen).
+#'   dates searched. The default 0.15 is Gregory and Hansen's, and their
+#'   critical values are for it: the null distribution of the minimum depends
+#'   on the range searched, so with another trim the critical values are an
+#'   approximation (a warning says so).
 #' @param max_lags Largest lag order searched at each date (default: Schwert's
 #'   rule, as in unitroottools).
 #' @param alpha Significance level for the decision: 0.01, 0.05 or 0.10, the
@@ -124,7 +127,14 @@ gh_test <- function(formula, data, model = c("C/S", "C", "C/T", "C/S/T"),
   X <- as.matrix(zoo::coredata(fit$x))
   colnames(X) <- fit$xnames
   T <- length(y)
-  breaks <- seq.int(ceiling(trim * T), floor((1 - trim) * T))
+  # break dates (N01 of the second audit): at least two, in increasing order
+  lo <- ceiling(trim * T)
+  hi <- floor((1 - trim) * T)
+  if (hi - lo + 1 < 2) {
+    stop("`trim` = ", trim, " leaves fewer than two break dates to search (T = ", T, ").",
+         call. = FALSE)
+  }
+  breaks <- seq.int(lo, hi)
   design <- function(tb) {
     D <- as.numeric(seq_len(T) > tb)
     tt <- seq_len(T)
@@ -139,27 +149,68 @@ gh_test <- function(formula, data, model = c("C/S", "C", "C/T", "C/S/T"),
     }
     Z
   }
-  if (T - ncol(design(breaks[1])) < 20 || length(breaks) < 2) {
+  if (T - ncol(design(breaks[1])) < 20) {
     stop("Too few observations (", T, ") for the Gregory-Hansen test with model ",
          model, ".", call. = FALSE)
   }
-  check_exact_fit(stats::lm.fit(design(breaks[1]), y)$residuals, y, fit$yname)
+  # lag orders (N05): the checks of unitroottools::adf(trend = "n") for every
+  # criterion, since the fast path below does not call adf()
+  if (!is.null(lags) && !is.null(max_lags)) {
+    stop("Give either `lags` (fixed order) or `max_lags` (selection), not both.", call. = FALSE)
+  }
+  check_count(lags, "lags")
+  check_count(max_lags, "max_lags")
+  cap <- as.integer(floor((T - 4) / 2))
+  for (a in list(list(lags, "lags"), list(max_lags, "max_lags"))) {
+    if (!is.null(a[[1]]) && a[[1]] > cap) {
+      stop("`", a[[2]], "` = ", a[[1]], " is too large for T = ", T,
+           "; the largest feasible value is ", cap, ".", call. = FALSE)
+    }
+  }
+  kmax <- if (is.null(max_lags)) min(as.integer(floor(12 * (T / 100)^0.25)), cap) else max_lags
+  if (!trim_is_default(trim)) {
+    warn <- paste0("Gregory and Hansen's critical values assume trim = 0.15; with trim = ", trim,
+                   " they are an approximation (a wider search has more negative critical ",
+                   "values, a narrower one less negative)")
+  } else warn <- character()
   # ADF at each date: a fast version of unitroottools::adf(trend = "n") for
   # BIC and AIC (same samples and criteria; checked in the tests), adf()
-  # itself for MAIC and MBIC
+  # itself for MAIC and MBIC. Dates where the break regression is
+  # rank-deficient or fits exactly (N02) are left out and reported.
   fast <- criterion %in% c("BIC", "AIC")
-  if (fast && is.null(lags)) {
-    kmax <- if (is.null(max_lags)) as.integer(floor(12 * (T / 100)^0.25)) else max_lags
-    check_count(kmax, "max_lags")
-  }
+  dropped <- data.frame(tb = integer(), reason = character())
   path <- do.call(rbind, lapply(breaks, function(tb) {
-    u <- stats::.lm.fit(design(tb), y)$residuals
+    Z <- design(tb)
+    f <- stats::.lm.fit(Z, y)
+    why <- if (f$rank < ncol(Z)) "the break regression is rank-deficient"
+           else if (exact_fit(f$residuals, Z, y)) "the break regression fits exactly"
+           else NULL
+    if (!is.null(why)) {
+      dropped[nrow(dropped) + 1, ] <<- list(tb, why)
+      return(NULL)
+    }
+    u <- f$residuals
     a <- if (fast) adf_n_fast(u, lags, kmax, criterion)
          else unitroottools::adf(u, trend = "n", lags = lags, max_lags = max_lags,
                                  criterion = criterion)
     ps <- po_stats(u, kernel, bandwidth)
     data.frame(tb = tb, ADF = unname(a$statistic), lags = a$lags, Zt = ps$Zt, Za = ps$Za)
   }))
+  if (is.null(path) || nrow(path) == 0) {
+    stop("The break regression fits exactly or is rank-deficient at every break date: ",
+         fit$yname, " is an exact linear function of the regressors and the break ",
+         "terms, so there is no equilibrium error to test.", call. = FALSE)
+  }
+  if (nrow(dropped)) {
+    dropped$date <- fit$index[dropped$tb + 1L]
+    for (r in unique(dropped$reason)) {
+      dd <- dropped$date[dropped$reason == r]
+      warn <- c(warn, paste0(length(dd), " break date(s) left out of the search because ", r,
+                             " there (second regime from ",
+                             paste(utils::head(as.character(dd), 5), collapse = ", "),
+                             if (length(dd) > 5) ", ..." else "", ")"))
+    }
+  }
   idx <- fit$index
   path$date <- idx[path$tb + 1L]
   tabs <- gh_tables[[model]]
@@ -200,14 +251,19 @@ gh_test <- function(formula, data, model = c("C/S", "C", "C/T", "C/S/T"),
     critical_values = cv, p.value = NA_real_, p_text = row$p.value, alpha = alpha,
     reject_null = row$reject, nobs = T, nvars = m + 1L, model = model,
     statistic_name = statistic, statistics = stats_tab, break_date = path$date[ib],
-    break_index = tb + 1L, path = path, trim = trim, regression = reg, details = details,
+    break_index = tb + 1L, path = path, trim = trim, dropped = dropped, regression = reg,
+    details = details,
     assumption = paste0("all ", m + 1L, " variables are I(1); check with integration_order(). ",
                         "Rejection does not by itself show a break."),
-    warnings = character()),
+    warnings = warn),
     title = "Gregory-Hansen test for cointegration with a break")
   class(out) <- c("coint_gh", class(out))
   out
 }
+
+#' TRUE for the trim of Gregory and Hansen's tables
+#' @noRd
+trim_is_default <- function(trim) abs(trim - 0.15) < 1e-12
 
 #' ADF t ratio without deterministic terms, lags fixed or selected by BIC or
 #' AIC on the common sample and the final regression on the maximal sample:

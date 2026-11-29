@@ -34,7 +34,10 @@ deterministic terms are set by \code{trend}, not by the formula.}
 \code{"Zt"} or \code{"Za"}. All three are always computed.}
 
 \item{trim}{Fraction of the sample excluded at each end from the break
-dates searched (default 0.15, as Gregory and Hansen).}
+dates searched. The default 0.15 is Gregory and Hansen's, and their
+critical values are for it: the null distribution of the minimum depends
+on the range searched, so with another trim the critical values are an
+approximation (a warning says so).}
 
 \item{lags}{Fixed number of lagged differences in the ADF regression;
 \code{NULL} selects it with \code{criterion}.}

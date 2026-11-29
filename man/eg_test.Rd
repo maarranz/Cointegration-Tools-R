@@ -89,7 +89,13 @@ the package's own response surfaces (simulated by sample size, lag order,
 \strong{The test assumes that every variable is I(1).} If, say, the
 dependent variable is stationary, the residuals are stationary too and the
 test rejects, but that is not cointegration. Check the orders of
-integration first with \code{\link[=integration_order]{integration_order()}}.
+integration first with \code{\link[=integration_order]{integration_order()}}. The null distribution also
+assumes that the \eqn{n - 1} regressors are not cointegrated among
+themselves (full rank of their stochastic trends). Both are maintained
+assumptions, and the integration-order decisions are themselves tests,
+with their own errors: a rejection identifies a stationary combination
+under those assumptions, not necessarily an economically meaningful
+relation.
 
 The tables were simulated for a fixed lag order on the maximal sample,
 with independent driftless random walks. They are used as an

@@ -48,31 +48,44 @@ rs_critical_values <- function(rs, T, k, tail = "lower", levels = c(0.01, 0.05, 
   cv
 }
 
-# p-value: the distribution function at the statistic, by linear
-# interpolation of qnorm(p) between the tabulated quantiles (monotone in the
-# statistic and exact at the 117 simulated probabilities); the p-value is F
-# (lower tail) or 1 - F (upper tail). Beyond the simulated quantiles the
-# distribution is not extrapolated: the p-value is reported as the bound
-# min(probs) = 0.001 or 1 - min(probs) = 0.999 (printed "< 0.001" or
-# "> 0.999"); p_value_note() says so in the result.
-rs_p_value <- function(rs, stat, T, k, tail = "lower") {
+# p-value and decision from a calibration (M03, L01 of the second audit).
+# The distribution function F at the statistic is interpolated linearly in
+# qnorm(p) between the tabulated quantiles (monotone in the statistic, exact
+# at the 117 simulated probabilities: a statistic equal to a tabulated
+# quantile gets exactly its probability). Beyond the simulated quantiles F is
+# not extrapolated: the p-value is only known to lie below the smallest
+# probability (0.001) or above the largest (0.999), recorded in `censored`
+# ("none", "below", "above") and printed "< 0.001" or "> 0.999". Decision:
+# p < alpha; when the p-value is censored and alpha lies on the unknown side
+# of the bound, the tables cannot decide and `reject` is NA.
+rs_inference <- function(rs, stat, T, k, alpha = NULL, tail = "lower") {
   q <- rs_quantiles(rs, T, k)
   pr <- rs$probs
-  knot <- which(abs(stat - q) <= 1e-10 * max(1, abs(stat)))
-  F <- if (length(knot)) pr[knot[1]]                 # exactly at a tabulated quantile
-       else if (stat <= q[1]) pr[1]
-       else if (stat >= q[length(q)]) pr[length(pr)]
+  side <- "none"
+  knot <- which(stat == q)
+  F <- if (length(knot)) pr[knot[1]]
+       else if (stat < q[1]) { side <- "low"; pr[1] }
+       else if (stat > q[length(q)]) { side <- "high"; pr[length(pr)] }
        else stats::pnorm(stats::approx(q, stats::qnorm(pr), xout = stat, ties = mean)$y)
   p <- if (tail == "lower") F else 1 - F
-  p
+  censored <- if (side == "none") "none"
+              else if ((side == "low") == (tail == "lower")) "below" else "above"
+  reject <- if (is.null(alpha)) NA
+            else if (censored == "below") { if (alpha > p) TRUE else NA }
+            else if (censored == "above") { if (alpha <= p) FALSE else NA }
+            else p < alpha
+  list(p = p, censored = censored, reject = reject)
 }
 
-# Note for a result whose p-value is a bound (statistic beyond the simulated
-# quantiles), or NULL.
-p_value_note <- function(p, probs = c(0.001, 0.999)) {
-  if (is.na(p) || (p > probs[1] && p < probs[2])) return(NULL)
-  sprintf("the statistic lies beyond the simulated quantiles: the p-value is %s",
-          if (p <= probs[1]) "below 0.001 (0.001 is reported)" else "above 0.999 (0.999 is reported)")
+rs_p_value <- function(rs, stat, T, k, tail = "lower") {
+  rs_inference(rs, stat, T, k, tail = tail)$p
+}
+
+# Note for a result whose p-value is censored, or NULL.
+p_value_note <- function(censored) {
+  if (censored == "none") return(NULL)
+  sprintf("the statistic lies beyond the simulated quantiles: the p-value is only known to be %s",
+          if (censored == "below") "below 0.001 (0.001 is reported)" else "above 0.999 (0.999 is reported)")
 }
 
 # Warnings when (T, k) lies outside the simulation design.

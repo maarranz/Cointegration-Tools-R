@@ -143,7 +143,12 @@ ecm_test(gs10 ~ tb3ms, term_structure)
 ```
 
 The two-step ECM on the FM-OLS long-run relation gives the speed of
-adjustment, and its residuals can be checked with the adltools tools:
+adjustment $b$, and its residuals can be checked with the adltools tools.
+A negative $b$ means that, with everything else fixed, the long rate moves
+towards the equilibrium; that is a statement about direction, conditional on
+cointegration, not a proof of stable dynamics. The weak-exogeneity test asks
+whether the short rate also adjusts; not rejecting is evidence, with limited
+power, that the single-equation analysis is adequate:
 
 ```{r}
 ecm <- coint_ecm(fits$FM, p = 1, q = 1)
@@ -178,8 +183,12 @@ plot(gh)
 ```
 
 Rejection here is evidence of cointegration allowing for a break, not
-evidence of a break: Steps 2 and 4 already rejected without one. The break
-date is best read together with the recursive estimates above.
+evidence of a break: Steps 2 and 4 already rejected without one. The
+estimated date is the date of the minimum, not a test or a confidence
+interval for a break; it is best read together with the recursive estimates
+above. The critical values are for Gregory and Hansen's search over the
+middle 70% of the sample (`trim = 0.15`); with another `trim` they are only
+an approximation.
 
 The Phillips-Ouliaris test replaces the lagged differences of the
 Engle-Granger regression with a kernel correction:

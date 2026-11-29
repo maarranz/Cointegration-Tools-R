@@ -100,7 +100,7 @@ ecm_test <- function(formula, data, trend = c("c", "ct"), p = NULL, max_p = 4,
     stop("Too few observations for the ECM test with p = ", max(ps), ".", call. = FALSE)
   }
   sel <- NULL
-  if (length(ps) > 1) {
+  if (is.null(p)) {
     rows <- seq.int(max(ps) + 2, T)
     n <- length(rows)
     pen <- if (criterion == "AIC") 2 else log(n)
@@ -117,9 +117,8 @@ ecm_test <- function(formula, data, trend = c("c", "ct"), p = NULL, max_p = 4,
   Z <- des$Z
   reg <- stats::lm(des$dy ~ 0 + Z)
   names(reg$coefficients) <- colnames(Z)
-  if (sqrt(mean(stats::residuals(reg)^2)) <= 1e-9 * max(abs(des$dy), .Machine$double.xmin)) {
-    stop("The ECM regression fits exactly: there is nothing to test.", call. = FALSE)
-  }
+  check_exact_fit(stats::residuals(reg), Z, des$dy, paste0("the change in ", fit$yname),
+                  what = "The ECM regression")
   b <- stats::coef(reg)
   se <- sqrt(diag(stats::vcov(reg)))
   stat <- b[["y_lag1"]] / se[["y_lag1"]]
@@ -130,10 +129,9 @@ ecm_test <- function(formula, data, trend = c("c", "ct"), p = NULL, max_p = 4,
   T_eq <- nobs + p + 1L
   rs <- ecm_rs[[as.character(nvars)]][[trend]]
   cv <- rs_critical_values(rs, T_eq, p)
-  pv <- rs_p_value(rs, stat, T_eq, p)
-  bound <- min(rs$probs)
-  reject <- if (pv <= bound + 1e-12 && alpha <= bound) NA else pv < alpha
-  warn <- unique(c(rs_design_warnings(rs, T_eq, p), p_value_note(pv)))
+  inf <- rs_inference(rs, stat, T_eq, p, alpha)
+  pv <- inf$p
+  warn <- unique(c(rs_design_warnings(rs, T_eq, p), p_value_note(inf$censored)))
   lag_txt <- if (is.null(sel)) paste0(p, " (given)") else
     paste0(p, " (", criterion, ", max ", max(ps), ")")
   details <- c(
@@ -150,8 +148,7 @@ ecm_test <- function(formula, data, trend = c("c", "ct"), p = NULL, max_p = 4,
     method = "ECM", null_hypothesis = "no cointegration (theta = 0)",
     alternative = "cointegration (theta < 0)",
     statistic = unname(stat), distribution = "ECM t ratio", critical_values = cv,
-    p.value = pv, alpha = alpha, reject_null = reject,
-    p_bounded = pv <= bound + 1e-12 || pv >= 1 - bound - 1e-12,
+    p.value = pv, alpha = alpha, reject_null = inf$reject, p_censored = inf$censored,
     nobs = nobs, p = p, nvars = nvars, trend = trend, theta = theta,
     long_run = long_run, selection = sel, regression = reg, details = details,
     assumption = paste0("all ", nvars, " variables are I(1) and the regressors are ",

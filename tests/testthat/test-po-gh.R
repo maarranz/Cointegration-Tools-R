@@ -76,6 +76,7 @@ test_that("gh_test models, tables and checks", {
   g <- gh_test(y ~ x1, d, model = "C", statistic = "Za", lags = 0)
   expect_equal(g$statistic, min(g$path$Za))
   expect_output(print(g), "asymptotic")
+  pdf(NULL); on.exit(dev.off())
   expect_silent(plot(g))
   # the tables decrease with m and from 1% to 10% increase
   for (md in names(cointegrationtools:::gh_tables)) {

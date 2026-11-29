@@ -60,6 +60,16 @@ simulate_coint <- function(T = 200, beta = 1, alpha = 0,
   }
   if (abs(rho) >= 1) stop("`rho` must be between -1 and 1 (stationary error).", call. = FALSE)
   if (abs(corr) >= 1) stop("`corr` must be between -1 and 1.", call. = FALSE)
+  if (type == "break") {
+    if (!is.numeric(beta_post) || length(beta_post) != length(beta) || any(!is.finite(beta_post))) {
+      stop("`beta_post` must be finite numbers, one per regressor.", call. = FALSE)
+    }
+    if (!is.numeric(break_frac) || length(break_frac) != 1 || !is.finite(break_frac)) {
+      stop("`break_frac` must be a single number between 0 and 1.", call. = FALSE)
+    }
+    tb <- floor(break_frac * T)
+    if (tb < 2 || tb > T - 2) stop("`break_frac` leaves no observations in a regime.", call. = FALSE)
+  }
   if (!is.null(seed)) set.seed(seed)
   k <- length(beta)
   v <- matrix(stats::rnorm(T * k, sd = sd_x), T, k)
@@ -75,9 +85,6 @@ simulate_coint <- function(T = 200, beta = 1, alpha = 0,
   z <- as.numeric(stats::filter(e, rho, method = "recursive"))
   b <- matrix(beta, T, k, byrow = TRUE)
   if (type == "break") {
-    if (length(beta_post) != k) stop("`beta_post` needs one value per regressor.", call. = FALSE)
-    tb <- floor(break_frac * T)
-    if (tb < 2 || tb > T - 2) stop("`break_frac` leaves no observations in a regime.", call. = FALSE)
     b[(tb + 1):T, ] <- matrix(beta_post, T - tb, k, byrow = TRUE)
   }
   out$y <- alpha + rowSums(b * X) + z

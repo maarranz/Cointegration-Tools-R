@@ -473,3 +473,74 @@ Research questions kept open:
   bandwidths and persistent errors (our coverage 0.88–0.91 at T = 200;
   Andrews bandwidth 105 in the term-structure data). Benchmark, and
   consider fixed-b for IM-OLS.
+
+## 14. Second audit (29 Nov 2026, snapshot 0.3.0) and v0.3.1
+
+Report: "Cointegration-Tools-R comprehensive re-audit" (Miguel's copy). The
+numbers reproduced independently (EG Monte Carlo exactly; ECM 5% at T = 100,
+p = 0: −3.2477 / −3.7362 vs Ericsson–MacKinnon −3.2489 / −3.7361; GH 5%
+ADF*/Z_α* pairs for all four models). The installed-check failure was the
+audit machine (unitroottools 0.3.0, no adltools), not the package. Fixed in
+v0.3.1, each with a test in `tests/testthat/test-audit2.R`:
+
+- **N03** `print.coint_ecm()` printed |b| as "% corrected". Now the signed b
+  and its direction with everything else fixed: towards equilibrium
+  (−1 ≤ b < 0, share −b of the gap), overshooting (−2 < b < −1, b ≤ −2), away
+  (b > 0); plus "the sign of b alone does not establish stable dynamics".
+  Help and vignette reworded the same way.
+- **N01** GH: at least two break dates or an error; with trim ≠ 0.15 a
+  warning that the tables are an approximation. **Decided:** other trims
+  allowed with the warning (not restricted to 0.15).
+- **N02** GH: every candidate date checked; rank-deficient or exact fits are
+  left out of the search and listed (`$dropped`, warning); an error if no
+  date is left.
+- **N05** `ecm_test(max_p = 0)` = `p = 0`. GH applies adf()'s lag checks
+  (not both `lags` and `max_lags`; whole numbers; at most floor((T − 4)/2))
+  for every criterion; default kmax capped the same way. Weak-exogeneity
+  test: error when the marginal regression has fewer than 10 residual df.
+- **M03/L01** `rs_inference()` (calibration.R) shared by EG, ECM, PO: exact
+  equality at tabulated quantiles (no tolerance), `p_censored` = none /
+  below / above, decision NA when the censored side straddles alpha;
+  printed "< 0.001" / "> 0.999" only when censored. `p_bounded` removed.
+  (unitroottools may share the upper-tail issue: check there.)
+- **H01** `exact_fit()`: residual RMS ≤ 1000 eps · cond(Z, columns scaled) ·
+  max|y|, in EG, PO, ECM test and each GH date. **Decided:** lower,
+  conditioning-aware threshold. Relative errors of 1e−10 are now tested.
+- **H05** `?eg_test`: rank of the regressors' stochastic trends and the
+  uncertainty of the integration-order decisions stated; no automatic
+  pretest.
+- **M04** a regressor may be called `trend` unless `trend = "ct"`.
+- **M05** `simulate_coint()` checks `beta_post` (finite, one per regressor)
+  and `break_frac` (single finite number) before drawing.
+- **N04** Wald text: exactly one `=` per restriction, at least one
+  restriction, finite coefficients.
+- Tests draw on a null PDF device (`tests/testthat/setup-graphics.R`).
+- `?coint_weak_exogeneity_test`: evidence under maintained cointegration and
+  the Johansen/Urbain conditions, of limited power; says nothing about the
+  existence of the relation.
+
+Audit Monte Carlo notes for the Lab: PO Z_t/Z_α sized 1.6% under serial
+dependence (T = 90, Δy AR(0.55)) — kernel corrections can be conservative;
+GH rejects 77% of draws of stable cointegration, as it should (H0 is no
+cointegration).
+
+### Research questions (agreed 29 Nov 2026; after the course)
+
+- **R01 Finite-sample EG inference after lag selection** (existing):
+  selection-conditioned calibration, deterministic specifications, drift,
+  common versus maximal samples, normalization multiplicity, size-adjusted
+  power.
+- **R02 Inference for modified cointegrating regressions** (existing):
+  FM-OLS, DOLS, IM-OLS; bandwidth selection, covariance conditioning, Wald
+  size, interval coverage, fixed-b.
+- **R03 Finite-sample conditional ECM cointegration tests** (new): automatic
+  lag selection, weak exogeneity, serial dependence, deterministic
+  specifications, comparison with residual-based tests.
+- **R04 Gregory–Hansen calibration and break-search design** (new):
+  alternative trims, finite-sample critical values, automatic augmentation,
+  HAC tuning, break-date uncertainty, discrimination between stable and
+  broken cointegration.
+- **R05 Stability inference for cointegrating regressions** (new):
+  recursive and rolling estimation, pointwise versus simultaneous bands,
+  formal parameter-stability tests, modified estimators under structural
+  change.

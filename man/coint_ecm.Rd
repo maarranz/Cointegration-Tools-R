@@ -29,9 +29,12 @@ Second step of Engle and Granger (1987): with the equilibrium error
 estimates by OLS
 \deqn{\Delta y_t = \delta_0 + b\,\hat z_{t-1} + \sum_{i=1}^{p} \delta_i
   \Delta y_{t-i} + \sum_{j=0}^{q} \gamma_j' \Delta x_{t-j} + u_t .}
-\eqn{b} is the speed of adjustment: the share of last period's
-disequilibrium that is corrected this period (negative under
-cointegration).
+\eqn{b} is the speed of adjustment. With everything else fixed, a
+negative \eqn{b} moves \eqn{y} towards equilibrium (for \eqn{-1 \le b < 0}
+a share \eqn{-b} of last period's gap closes; for \eqn{b < -1} it
+overshoots), and a positive \eqn{b} moves it away. The sign alone does not
+establish stable dynamics, which depend on the whole system; the printout
+reports the signed estimate and this direction only.
 }
 \details{
 The result is an \code{adltools} model (class \code{c("coint_ecm", "adl")}) for

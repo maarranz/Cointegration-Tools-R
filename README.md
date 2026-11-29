@@ -4,7 +4,7 @@
 
 Teaching-oriented R tools for **single-equation cointegration**, developed for **Applied Time Series Econometrics (ATSE)** at **Universidad Carlos III de Madrid**.
 
-> **Status: version 0.3.0.** Integration order, cointegrating regressions (OLS, FM-OLS, DOLS, IM-OLS) with Wald tests and recursive estimates, the Engle-Granger, Phillips-Ouliaris and ECM tests with their own tables, the Gregory-Hansen tests for a break, the error-correction model, the teaching simulators and the term-structure vignette are available; names and arguments may still change. The design decisions are recorded in [`DESIGN.md`](DESIGN.md).
+> **Status: version 0.3.1.** Integration order, cointegrating regressions (OLS, FM-OLS, DOLS, IM-OLS) with Wald tests and recursive estimates, the Engle-Granger, Phillips-Ouliaris and ECM tests with their own tables, the Gregory-Hansen tests for a break, the error-correction model, the teaching simulators and the term-structure vignette are available; names and arguments may still change. The design decisions are recorded in [`DESIGN.md`](DESIGN.md).
 
 ## Scope
 

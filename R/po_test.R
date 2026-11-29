@@ -58,17 +58,16 @@ po_test <- function(formula, data, trend = c("c", "ct", "n"), statistic = c("Zt"
   }
   u <- as.numeric(zoo::coredata(fit$residuals))
   y <- as.numeric(zoo::coredata(fit$y))
-  check_exact_fit(u, y, fit$yname)
+  check_exact_fit(u, coint_design(fit), y, fit$yname)
   ps <- po_stats(u, kernel, bandwidth)
   T <- length(u)
   rs <- po_rs[[as.character(nvars)]][[trend]][[statistic]]
   stat <- ps[[statistic]]
   cv <- rs_critical_values(rs, T, 0L)
-  p <- rs_p_value(rs, stat, T, 0L)
-  bound <- min(rs$probs)
-  reject <- if (p <= bound + 1e-12 && alpha <= bound) NA else p < alpha
+  inf <- rs_inference(rs, stat, T, 0L, alpha)
+  p <- inf$p
   default_lrv <- kernel == "bartlett" && identical(bandwidth, "andrews")
-  warn <- unique(c(rs_design_warnings(rs, T, 0L), p_value_note(p),
+  warn <- unique(c(rs_design_warnings(rs, T, 0L), p_value_note(inf$censored),
                    if (!default_lrv) paste("the tables were simulated with the Bartlett kernel",
                                            "and Andrews' bandwidth; with other choices they are",
                                            "an approximation")))
@@ -87,8 +86,8 @@ po_test <- function(formula, data, trend = c("c", "ct", "n"), statistic = c("Zt"
     alternative = "cointegration (residuals stationary)",
     assumption = paste0("all ", nvars, " variables are I(1); check with integration_order()."),
     statistic = unname(stat), distribution = paste("Phillips-Ouliaris", statistic),
-    critical_values = cv, p.value = p, alpha = alpha, reject_null = reject,
-    p_bounded = p <= bound + 1e-12 || p >= 1 - bound - 1e-12,
+    critical_values = cv, p.value = p, alpha = alpha, reject_null = inf$reject,
+    p_censored = inf$censored,
     nobs = T - 1L, nvars = nvars, trend = trend, statistic_name = statistic,
     statistics = c(Zt = ps$Zt, Za = ps$Za), rho = ps$rho, lambda2 = ps$lambda2,
     s2 = ps$s2, bandwidth = ps$bandwidth, details = details, warnings = warn,
@@ -118,12 +117,36 @@ po_stats <- function(u, kernel = "bartlett", bandwidth = "andrews") {
        rho = rho, lambda2 = lambda2, s2 = s2, bandwidth = lr$bandwidth)
 }
 
-#' Stop when a cointegrating regression fits exactly
+#' Stop when a regression fits exactly (H01 of the second audit)
+#'
+#' The residuals of an exact fit are rounding noise, of order
+#' eps * cond(Z) * |y|; a test on them is meaningless and not invariant to
+#' rescaling. The bound allows a factor 1000 over that, with cond(Z) the
+#' condition number of Z with columns scaled to unit length (so the units of
+#' the variables do not matter). Real but small errors pass.
 #' @noRd
-check_exact_fit <- function(u, y, yname) {
-  if (sqrt(mean(u^2)) <= 1e-9 * max(abs(y), .Machine$double.xmin)) {
-    stop("The cointegrating regression fits exactly (residuals are zero up to ",
-         "rounding): ", yname, " is an exact linear function of the regressors, ",
-         "so there is no equilibrium error to test.", call. = FALSE)
+exact_fit <- function(u, Z, y) {
+  if (!all(is.finite(u))) return(FALSE)
+  Zs <- sweep(Z, 2, pmax(sqrt(colSums(Z^2)), .Machine$double.xmin), "/")
+  kap <- tryCatch(kappa(Zs, exact = FALSE), error = function(e) Inf)
+  if (!is.finite(kap)) kap <- 1 / .Machine$double.eps
+  sqrt(mean(u^2)) <= 1000 * .Machine$double.eps * max(1, kap) *
+    max(abs(y), .Machine$double.xmin)
+}
+
+#' @noRd
+check_exact_fit <- function(u, Z, y, yname, what = "The cointegrating regression") {
+  if (exact_fit(u, Z, y)) {
+    stop(what, " fits exactly (residuals are zero up to rounding): ", yname,
+         " is an exact linear function of the regressors, so there is no ",
+         "equilibrium error to test.", call. = FALSE)
   }
+}
+
+#' The design of the OLS cointegrating regression: deterministic terms and x
+#' @noRd
+coint_design <- function(fit) {
+  X <- as.matrix(zoo::coredata(fit$x))
+  T <- nrow(X)
+  cbind(switch(fit$trend, n = NULL, c = rep(1, T), ct = cbind(1, seq_len(T))), X)
 }
